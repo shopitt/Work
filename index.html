@@ -893,14 +893,20 @@ function buildSearch(o) {
   ].join(" ").toLowerCase();
 }
 
+const PULLED_CACHE_KEY = "hyd_city_pulled_outlets_v1";
+
 function persistLocalState() {
   try {
+    const cleanList = outlets.map(o => {
+      const copy = { ...o };
+      delete copy._search;
+      return copy;
+    });
+    const raw = JSON.stringify(cleanList);
+    localStorage.setItem(PULLED_CACHE_KEY, raw);
     const mapObj = {};
-    outlets.forEach(o => { mapObj[String(o.outlet_id)] = o; });
+    cleanList.forEach(o => { mapObj[String(o.outlet_id)] = o; });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(mapObj));
-  } catch (_) {}
-  try {
-    localStorage.setItem(VERIFIED_STORAGE_KEY, JSON.stringify([...verifiedIds]));
   } catch (_) {}
   try {
     localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(fieldNotes));
@@ -909,12 +915,23 @@ function persistLocalState() {
 
 function loadData() {
   try {
-    const vArr = JSON.parse(localStorage.getItem(VERIFIED_STORAGE_KEY) || "[]");
-    if (Array.isArray(vArr)) verifiedIds = new Set(vArr.map(String));
-  } catch (_) {}
-  try {
     const nArr = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || "[]");
     if (Array.isArray(nArr)) fieldNotes = nArr;
+  } catch (_) {}
+
+  try {
+    const cachedRaw = localStorage.getItem(PULLED_CACHE_KEY);
+    if (cachedRaw) {
+      const parsedArr = JSON.parse(cachedRaw);
+      if (Array.isArray(parsedArr) && parsedArr.length > 0) {
+        outlets = parsedArr.map(item => {
+          const o = { ...item };
+          o._search = buildSearch(o);
+          return o;
+        });
+        return;
+      }
+    }
   } catch (_) {}
 
   let savedMap = null;
@@ -1168,8 +1185,7 @@ function applyFilters() {
 }
 
 function verifiedBadgeHtml(outletId, large = false) {
-  if (!verifiedIds.has(String(outletId))) return "";
-  return `<span class="verified-tick${large ? " lg" : ""}" title="Saved & Uploaded to Sheet">✓</span>`;
+  return "";
 }
 
 function renderList() {
@@ -1399,9 +1415,7 @@ function openDetail(id) {
     <div class="detail-card purple">
       <div class="detail-title">
         <span style="color:var(--c-violet);">Outlet & Survey Details (Triple-tap any value to edit)</span>
-        <span id="syncStatusBadge_${esc(o.outlet_id)}" style="padding:2px 8px;border-radius:999px;font-size:10.5px;background:${verifiedIds.has(String(o.outlet_id)) && !pendingChanges.has(String(o.outlet_id)) ? "#e3f9f0;color:#059669" : "#e8efff;color:#2563eb"};">
-          ${verifiedIds.has(String(o.outlet_id)) && !pendingChanges.has(String(o.outlet_id)) ? "✓ Verified & Uploaded" : (pendingChanges.has(String(o.outlet_id)) ? "Unsaved Changes" : "Ready")}
-        </span>
+        
       </div>
       <div class="grid-2">
         <div><span class="field-lbl">Outlet Type</span><span class="field-val" id="ed_outlet_type">${esc(o.outlet_type || "-")}</span></div>
