@@ -1407,8 +1407,59 @@ const syncedIds = new Set();
 const failedIds = new Set();
 let activeSyncCount = 0;
 
+function playTingAndVibrate(isError = false) {
+  try {
+    if (!isError && navigator && typeof navigator.vibrate === "function") {
+      navigator.vibrate([110, 50, 110]);
+    } else if (isError && navigator && typeof navigator.vibrate === "function") {
+      navigator.vibrate([220, 80, 220]);
+    }
+  } catch (_) {}
+
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!window.__hydTingCtx) {
+      window.__hydTingCtx = new AudioCtx();
+    }
+    const ctx = window.__hydTingCtx;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (isError) {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.16, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else {
+      // Crisp pleasant "ting" chime (bell-like high harmonic + fundamental)
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1318.5, now); // E6
+      osc.frequency.exponentialRampToValueAtTime(1760, now + 0.045); // A6 ting
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    }
+  } catch (_) {}
+}
+
 function notifySyncComplete(msg, isError = false) {
   showToast(msg);
+  playTingAndVibrate(isError);
   try {
     if (!isError && "Notification" in window && Notification.permission === "granted") {
       new Notification("HYD CITY Field App", { body: msg });
