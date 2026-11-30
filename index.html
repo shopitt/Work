@@ -964,11 +964,13 @@ function saveOverride(o, markPending = true) {
 
 function scheduleAutoSync() {
   const cfg = getSyncCfg();
-  if (!cfg.url) return;
+  if (!cfg.url || pendingChanges.size === 0) return;
   if (autoSyncTimer) clearTimeout(autoSyncTimer);
   autoSyncTimer = setTimeout(() => {
-    pushToSheet({ silent: true });
-  }, 900);
+    if (pendingChanges.size > 0) {
+      pushToSheet({ onlyIds: new Set(pendingChanges), silent: true });
+    }
+  }, 600);
 }
 
 function getSyncCfg() {
@@ -1401,36 +1403,93 @@ async function sendSheetPayload(url, bodyObj) {
   }
 }
 
+const syncedIds = new Set();
+const failedIds = new Set();
+let activeSyncCount = 0;
+
+function notifySyncComplete(msg, isError = false) {
+  showToast(msg);
+  try {
+    if (!isError && "Notification" in window && Notification.permission === "granted") {
+      new Notification("HYD CITY Field App", { body: msg });
+    }
+  } catch (_) {}
+}
+
+function updateSyncBadgeInModal(outletId) {
+  const el = document.getElementById("syncStatusBadge_" + outletId);
+  if (!el) return;
+  const sid = String(outletId);
+  if (activeSyncCount > 0 && pendingChanges.has(sid)) {
+    el.textContent = "⏳ Syncing to Sheet...";
+    el.style.background = "#fef3c7";
+    el.style.color = "#b45309";
+  } else if (failedIds.has(sid)) {
+    el.textContent = "⚠️ Sync Pending / Retry";
+    el.style.background = "#ffe8ef";
+    el.style.color = "#e11d48";
+  } else if (syncedIds.has(sid) && !pendingChanges.has(sid)) {
+    el.textContent = "✓ Synced to Sheet";
+    el.style.background = "#e3f9f0";
+    el.style.color = "#059669";
+  } else {
+    el.textContent = "Saved Locally";
+    el.style.background = "#e8efff";
+    el.style.color = "#2563eb";
+  }
+}
+
 async function pushToSheet(opts = {}) {
   const silent = !!opts.silent;
   const cfg = getSyncCfg();
   if (!cfg.url) {
     if (!silent) openSheetSetupModal();
-    return;
+    return false;
   }
   if (!outlets || !outlets.length) {
     if (!silent) showToast("No outlets to push");
-    return;
+    return false;
   }
 
-  const targetOutlets = (opts.onlyIds && opts.onlyIds.size > 0)
+  const hasSpecificIds = (opts.onlyIds && opts.onlyIds.size > 0);
+  const targetOutlets = hasSpecificIds
     ? outlets.filter(o => opts.onlyIds.has(String(o.id)))
     : outlets;
 
-  if (!silent) showToast("Syncing " + targetOutlets.length + " outlets to Sheet...");
+  if (!targetOutlets.length) return true;
+
+  const targetIdList = targetOutlets.map(o => String(o.id));
+  activeSyncCount++;
+  targetIdList.forEach(id => {
+    failedIds.delete(id);
+    updateSyncBadgeInModal(id);
+  });
+
+  if (!silent) {
+    showToast("⏳ Syncing " + targetOutlets.length + " outlet(s) to Sheet...");
+  }
 
   const serialized = targetOutlets.map(serializeOutletForSheet);
-  const payload = (opts.onlyIds && opts.onlyIds.size > 0)
+  const payload = hasSpecificIds
     ? { action: "update", outlets: serialized, updates: serialized }
     : { action: "push", outlets: serialized };
 
   try {
     const data = await sendSheetPayload(cfg.url, payload);
     if (data && data.ok === false) throw new Error(data.error || "Sheet sync error");
-    pendingChanges.clear();
-    if (!silent) showToast("Synced to Google Sheet");
+    targetIdList.forEach(id => {
+      pendingChanges.delete(id);
+      failedIds.delete(id);
+      syncedIds.add(id);
+      updateSyncBadgeInModal(id);
+    });
+    activeSyncCount = Math.max(0, activeSyncCount - 1);
+    const label = targetOutlets.length === 1
+      ? ("✓ Outlet " + targetOutlets[0].id + " synced to Sheet!")
+      : ("✓ " + targetOutlets.length + " outlets synced to Sheet!");
+    notifySyncComplete(label, false);
+    return true;
   } catch (e) {
-    // Fallback with no-cors so desktop/laptop browsers never block sync due to preflight/redirect quirks
     try {
       await fetch(cfg.url, {
         method: "POST",
@@ -1439,10 +1498,26 @@ async function pushToSheet(opts = {}) {
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
       });
-      pendingChanges.clear();
-      if (!silent) showToast("Synced to Google Sheet");
+      targetIdList.forEach(id => {
+        pendingChanges.delete(id);
+        failedIds.delete(id);
+        syncedIds.add(id);
+        updateSyncBadgeInModal(id);
+      });
+      activeSyncCount = Math.max(0, activeSyncCount - 1);
+      const label = targetOutlets.length === 1
+        ? ("✓ Outlet " + targetOutlets[0].id + " sent to Sheet!")
+        : ("✓ " + targetOutlets.length + " outlets sent to Sheet!");
+      notifySyncComplete(label, false);
+      return true;
     } catch (e2) {
-      if (!silent) showToast("Sync failed: " + (e2.message || "Network error"));
+      targetIdList.forEach(id => {
+        failedIds.add(id);
+        updateSyncBadgeInModal(id);
+      });
+      activeSyncCount = Math.max(0, activeSyncCount - 1);
+      notifySyncComplete("⚠️ Sync failed (" + (e2.message || "Network error") + "). Saved locally.", true);
+      return false;
     }
   }
 }
@@ -1514,7 +1589,7 @@ function openDetail(id) {
 
     ${o.has_survey ? `
       <div class="detail-card purple">
-        <div class="detail-title"><span style="color:var(--c-violet);">Survey & Volumes</span><span>${esc(o.outlet_type || "-")}</span></div>
+        <div class="detail-title"><span>GPS & Photos</span><span id="syncStatusBadge_${esc(o.id)}" style="padding:2px 8px;border-radius:999px;font-size:10.5px;background:#e8efff;color:#2563eb;">${syncedIds.has(String(o.id)) && !pendingChanges.has(String(o.id)) ? "✓ Synced to Sheet" : (failedIds.has(String(o.id)) ? "⚠️ Sync Pending / Retry" : "Saved Locally")}</span></div>
         <div class="grid-2">
           <div><span class="field-lbl">Owner</span><span class="field-val">${esc(o.owner_name || "-")}</span></div>
           <div><span class="field-lbl">Mobile</span><span class="field-val">${esc(o.mobile || "-")}</span></div>
@@ -1608,9 +1683,16 @@ async function saveAllOutletChanges() {
   if (!o) return;
   o.landmark = (document.getElementById("inpLandmark")?.value || "").trim();
   o.notes = (document.getElementById("inpNotes")?.value || "").trim();
-  saveOverride(o, true);
+  if (autoSyncTimer) { clearTimeout(autoSyncTimer); autoSyncTimer = null; }
+  saveOverride(o, false);
+  pendingChanges.add(String(o.id));
+  updateSyncBadgeInModal(o.id);
   applyFilters();
-  showToast("Saved & syncing to Sheet...");
+  try {
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  } catch (_) {}
   await pushToSheet({ onlyIds: new Set([String(o.id)]), silent: false });
 }
 
@@ -1629,35 +1711,84 @@ function getGps() {
     if (!o) return;
     o.lat = pos.coords.latitude.toFixed(6);
     o.lng = pos.coords.longitude.toFixed(6);
-    saveOverride(o, true);
+    if (autoSyncTimer) { clearTimeout(autoSyncTimer); autoSyncTimer = null; }
+    saveOverride(o, false);
+    pendingChanges.add(String(o.id));
     openDetail(o.id);
     applyFilters();
-    showToast("GPS saved & syncing...");
+    pushToSheet({ onlyIds: new Set([String(o.id)]), silent: false });
   }, err => showToast("GPS error: " + (err.message || "Permission denied")), { enableHighAccuracy: true, timeout: 10000 });
 }
 
-function onPhoto(ev, field) {
+async function compressPhotoStandard(file, maxWidth = 640, quality = 0.65) {
+  let source = null;
+  let natW = 0;
+  let natH = 0;
+  let objectUrl = "";
+
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      source = bitmap;
+      natW = bitmap.width;
+      natH = bitmap.height;
+    } catch (_) {
+      source = null;
+    }
+  }
+
+  if (!source) {
+    objectUrl = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = objectUrl;
+    });
+    source = img;
+    natW = img.naturalWidth || img.width;
+    natH = img.naturalHeight || img.height;
+  }
+
+  let w = natW || maxWidth;
+  let h = natH || maxWidth;
+  if (w > maxWidth) {
+    h = Math.round((h * maxWidth) / w);
+    w = maxWidth;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(source, 0, 0, w, h);
+
+  if (source && typeof source.close === "function") {
+    try { source.close(); } catch (_) {}
+  }
+  if (objectUrl) {
+    try { URL.revokeObjectURL(objectUrl); } catch (_) {}
+  }
+
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+async function onPhoto(ev, field) {
   const f = ev.target.files && ev.target.files[0];
   if (!f || !activeId) return;
   const o = outlets.find(x => x.id === activeId);
   if (!o) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    const img = new Image();
-    img.onload = () => {
-      const maxW = 800; let w = img.width, h = img.height;
-      if (w > maxW) { h = Math.round((h * maxW) / w); w = maxW; }
-      const c = document.createElement("canvas"); c.width = w; c.height = h;
-      c.getContext("2d").drawImage(img, 0, 0, w, h);
-      o[field] = c.toDataURL("image/jpeg", 0.72);
-      saveOverride(o, true);
-      openDetail(o.id);
-      applyFilters();
-      showToast("Photo saved & syncing...");
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(f);
+  showToast("Compressing photo...");
+  try {
+    const compressedDataUrl = await compressPhotoStandard(f, 640, 0.65);
+    o[field] = compressedDataUrl;
+    saveOverride(o, false);
+    openDetail(o.id);
+    applyFilters();
+    pushToSheet({ onlyIds: new Set([String(o.id)]), silent: false });
+  } catch (err) {
+    showToast("Photo error: " + (err && err.message ? err.message : "Could not process image"));
+  }
 }
 
 function openDrill() {
