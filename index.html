@@ -870,7 +870,7 @@ function getCompChips(o) {
     if (!active) return;
     const tStr = String(b.type || "").trim();
     const amtStr = amt > 0 ? fmtINR(amt) : "₹0";
-    const text = `${b.label} ${amtStr}${tStr ? ` (${tStr})` : ""}`;
+    const text = `${b.label} ${amtStr}${tStr ? ` - ${tStr}` : ""}`;
     chips.push(`<span class="comp-chip">${esc(text)}</span>`);
   });
   return chips;
@@ -1218,30 +1218,30 @@ function renderList() {
     const vstAmtNum = Number(o.vst_amount || 0);
     const vstActive = isVstActive(o);
     const vstTypeStr = String(o.vst_display_type || "").trim();
-    const vstChipText = `VST ${fmtINR(vstAmtNum)}${vstTypeStr ? ` (${vstTypeStr})` : ""}`;
+    const vstChipText = `VST ${fmtINR(vstAmtNum)}${vstTypeStr ? ` - ${vstTypeStr}` : ""}`;
     const routeTxt = o.route_name || o.original_route_name || "";
     const clusterTxt = String(o.cluster || "").trim();
     const compChips = getCompChips(o);
 
     return `
       <div class="outlet-card" style="border-left-color:${col};" onclick="openDetail('${esc(o.outlet_id)}')">
-        <div class="card-top">
-          <div class="outlet-name">
-            <span>${esc(o.outlet_name || "Unnamed Outlet")}</span>
+        <div class="card-top" style="align-items:flex-start;">
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;">
+            <div class="outlet-name">
+              <span>${esc(o.outlet_name || "Unnamed Outlet")}</span>
+            </div>
+            <div class="card-sub" style="margin-top:2px;align-items:flex-start;">
+              <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
+                <span style="color:${col};">${esc(o.section)} • ${esc(o.market)}</span>
+                ${routeTxt ? `<span class="cluster-line">Route: ${esc(routeTxt)}</span>` : ""}
+                ${clusterTxt ? `<span class="cluster-line">Cluster: ${esc(clusterTxt)}</span>` : ""}
+              </div>
+            </div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-            <div style="display:inline-flex;align-items:center;gap:6px;">
-              ${vstActive ? `<span class="id-badge" style="background:var(--c-emerald-bg);color:var(--c-emerald);">${esc(vstChipText)}</span>` : ""}
-              <span class="id-badge">ID: ${esc(o.outlet_id)}</span>
-            </div>
-            ${compChips.length ? `<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;">${compChips.join("")}</div>` : ""}
-          </div>
-        </div>
-        <div class="card-sub" style="align-items:flex-start;">
-          <div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;">
-            <span style="color:${col};">${esc(o.section)} • ${esc(o.market)}</span>
-            ${routeTxt ? `<span class="cluster-line">Route: ${esc(routeTxt)}</span>` : ""}
-            ${clusterTxt ? `<span class="cluster-line">Cluster: ${esc(clusterTxt)}</span>` : ""}
+            <span class="id-badge">ID: ${esc(o.outlet_id)}</span>
+            ${vstActive ? `<span class="id-badge" style="background:var(--c-emerald-bg);color:var(--c-emerald);">${esc(vstChipText)}</span>` : ""}
+            ${compChips.join("")}
           </div>
         </div>
       </div>
@@ -1444,7 +1444,7 @@ function openDetail(id) {
 
     <div class="detail-card purple">
       <div class="detail-title">
-        <span style="color:var(--c-violet);">Outlet & Survey Details (Triple-tap any value to edit)</span>
+        <span style="color:var(--c-violet);">Outlet & Survey Details</span>
       </div>
       <div class="grid-2">
         <div><span class="field-lbl">Outlet Type</span><span class="field-val" id="ed_outlet_type">${esc(o.outlet_type || "-")}</span></div>
@@ -1465,20 +1465,50 @@ function openDetail(id) {
     </div>
 
     <div class="detail-card green">
-      <div class="detail-title"><span style="color:var(--c-emerald);">VST & Competition</span></div>
-      <div class="grid-2">
-        <div><span class="field-lbl">VST</span><span class="field-val" id="ed_vst">${esc(o.vst || (isVstActive(o) ? "Yes" : "No"))}</span></div>
-        <div><span class="field-lbl">VST Amount</span><span class="field-val" id="ed_vst_amount" style="color:var(--c-emerald);">${esc(o.vst_amount ?? 0)}</span></div>
-        <div><span class="field-lbl">VST Display Type</span><span class="field-val" id="ed_vst_display_type">${esc(o.vst_display_type || "-")}</span></div>
-        <div><span class="field-lbl">GPI</span><span class="field-val" id="ed_gpi">${esc(o.gpi || "-")}</span></div>
-        <div><span class="field-lbl">GPI Rent</span><span class="field-val" id="ed_gpi_rent">${esc(o.gpi_rent ?? 0)}</span></div>
-        <div><span class="field-lbl">GPI Paid OL Type</span><span class="field-val" id="ed_gpi_paid_ol_type">${esc(o.gpi_paid_ol_type || "-")}</span></div>
-        <div><span class="field-lbl">PMI</span><span class="field-val" id="ed_pmi">${esc(o.pmi || "-")}</span></div>
-        <div><span class="field-lbl">PMI Rent</span><span class="field-val" id="ed_pmi_rent">${esc(o.pmi_rent ?? 0)}</span></div>
-        <div><span class="field-lbl">PMI Paid OL Type</span><span class="field-val" id="ed_pmi_paid_ol_type">${esc(o.pmi_paid_ol_type || "-")}</span></div>
-        <div><span class="field-lbl">ITC</span><span class="field-val" id="ed_itc">${esc(o.itc || "-")}</span></div>
-        <div><span class="field-lbl">ITC Rent</span><span class="field-val" id="ed_itc_rent">${esc(o.itc_rent ?? 0)}</span></div>
-        <div><span class="field-lbl">ITC Paid OL Type</span><span class="field-val" id="ed_itc_paid_ol_type">${esc(o.itc_paid_ol_type || "-")}</span></div>
+      <div class="detail-title">
+        <span style="color:var(--c-emerald);">VST & Competition</span>
+        <button type="button" id="btnToggleAddBrand" title="Add Brand" onclick="toggleAddBrandBox()" style="width:26px;height:26px;border-radius:8px;border:1.5px solid #86efac;background:#e3f9f0;color:#059669;font-size:16px;font-weight:900;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">+</button>
+      </div>
+      <div id="addBrandBox" style="display:none;background:#ffffff;border:1.5px solid #86efac;border-radius:10px;padding:8px;margin-bottom:8px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1.1fr auto;gap:6px;align-items:center;">
+          <input type="text" class="txt-inp" id="inpNewBrandName" list="brandNameSuggestions" placeholder="Brand (VST/GPI/PMI/ITC)" style="padding:6px 8px;font-size:12px;" />
+          <datalist id="brandNameSuggestions">
+            <option value="VST"></option>
+            <option value="GPI"></option>
+            <option value="PMI"></option>
+            <option value="ITC"></option>
+          </datalist>
+          <input type="number" class="txt-inp" id="inpNewBrandAmt" placeholder="Amount" style="padding:6px 8px;font-size:12px;" />
+          <input type="text" class="txt-inp" id="inpNewBrandType" placeholder="Display Type" style="padding:6px 8px;font-size:12px;" />
+          <button type="button" class="act-btn green" style="padding:7px 10px;font-size:12px;" onclick="addBrandEntry()">Add</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px;">
+        ${(() => {
+          const rowsHtml = [];
+          const vstYes = isVstActive(o);
+          const gpiYes = Number(o.gpi_rent || 0) > 0 || ["yes","true","1"].includes(String(o.gpi || "").trim().toLowerCase());
+          const pmiYes = Number(o.pmi_rent || 0) > 0 || ["yes","true","1"].includes(String(o.pmi || "").trim().toLowerCase());
+          const itcYes = Number(o.itc_rent || 0) > 0 || ["yes","true","1"].includes(String(o.itc || "").trim().toLowerCase());
+
+          const makeRow = (brandLabel, idFlag, idAmt, idType, amtVal, typeVal, isGreen) => `
+            <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;align-items:center;gap:6px;padding:7px 9px;border-radius:10px;background:${isGreen ? "#e3f9f0" : "#ffe8ef"};border:1px solid ${isGreen ? "#86efac" : "#fecdd3"};">
+              <span class="field-val" id="${idFlag}" style="padding:2px 4px;font-weight:800;color:${isGreen ? "#059669" : "#e11d48"};">${esc(brandLabel)}</span>
+              <span class="field-val" id="${idAmt}" style="padding:2px 4px;font-weight:800;color:${isGreen ? "#059669" : "#e11d48"};">${esc(fmtINR(amtVal || 0))}</span>
+              <span class="field-val" id="${idType}" style="padding:2px 4px;font-weight:750;color:${isGreen ? "#059669" : "#e11d48"};">${esc(typeVal || "-")}</span>
+            </div>
+          `;
+
+          if (vstYes) rowsHtml.push(makeRow("VST", "ed_vst", "ed_vst_amount", "ed_vst_display_type", o.vst_amount, o.vst_display_type, true));
+          if (gpiYes) rowsHtml.push(makeRow("GPI", "ed_gpi", "ed_gpi_rent", "ed_gpi_paid_ol_type", o.gpi_rent, o.gpi_paid_ol_type, false));
+          if (pmiYes) rowsHtml.push(makeRow("PMI", "ed_pmi", "ed_pmi_rent", "ed_pmi_paid_ol_type", o.pmi_rent, o.pmi_paid_ol_type, false));
+          if (itcYes) rowsHtml.push(makeRow("ITC", "ed_itc", "ed_itc_rent", "ed_itc_paid_ol_type", o.itc_rent, o.itc_paid_ol_type, false));
+
+          if (!rowsHtml.length) {
+            rowsHtml.push(`<div style="font-size:12px;color:var(--muted);font-weight:650;padding:4px 2px;">No VST or Competition active</div>`);
+          }
+          return rowsHtml.join("");
+        })()}
       </div>
     </div>
 
@@ -1501,7 +1531,7 @@ function openDetail(id) {
           ${hasGps ? `📍 ${esc(lat)}, ${esc(lng)}` : "📍 No GPS captured"}
         </span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="act-btn green" id="btnTripleTapGps">Capture GPS (3x Tap)</button>
+          <button type="button" class="act-btn green" id="btnTripleTapGps">Capture GPS</button>
           ${mapsUrl ? `<a class="act-btn" style="text-decoration:none;" href="${esc(mapsUrl)}" target="_blank" rel="noopener">Maps ↗</a>` : ""}
         </div>
       </div>
@@ -1561,6 +1591,57 @@ function closeDetail() {
   document.getElementById("detailModal").classList.remove("open");
   activeId = null;
   saveActiveModalState();
+}
+
+function toggleAddBrandBox() {
+  const box = document.getElementById("addBrandBox");
+  if (!box) return;
+  const show = box.style.display === "none";
+  box.style.display = show ? "block" : "none";
+  if (show) {
+    const inp = document.getElementById("inpNewBrandName");
+    if (inp) inp.focus();
+  }
+}
+
+function addBrandEntry() {
+  if (!activeId) return;
+  const o = outlets.find(x => String(x.outlet_id) === String(activeId));
+  if (!o) return;
+  const rawBrand = (document.getElementById("inpNewBrandName")?.value || "").trim().toUpperCase();
+  const amt = Number(document.getElementById("inpNewBrandAmt")?.value || 0);
+  const dispType = (document.getElementById("inpNewBrandType")?.value || "").trim();
+  if (!rawBrand) {
+    showToast("Enter brand name");
+    return;
+  }
+  if (rawBrand === "VST") {
+    o.vst = "Yes";
+    o.vst_amount = amt;
+    if (dispType) o.vst_display_type = dispType;
+  } else if (rawBrand === "GPI") {
+    o.gpi = "YES";
+    o.gpi_rent = amt;
+    if (dispType) o.gpi_paid_ol_type = dispType;
+  } else if (rawBrand === "PMI") {
+    o.pmi = "YES";
+    o.pmi_rent = amt;
+    if (dispType) o.pmi_paid_ol_type = dispType;
+  } else if (rawBrand === "ITC") {
+    o.itc = "YES";
+    o.itc_rent = amt;
+    if (dispType) o.itc_paid_ol_type = dispType;
+  } else {
+    o.competition_paid = "YES";
+    o.competition_amount = amt;
+    o.competition_type = dispType ? `${rawBrand} - ${dispType}` : rawBrand;
+  }
+  o._search = buildSearch(o);
+  pendingChanges.add(String(o.outlet_id));
+  persistLocalState();
+  openDetail(o.outlet_id);
+  applyFilters();
+  showToast(`${rawBrand} added — tap Save & Upload when ready`);
 }
 
 function markDraftDirty() {
